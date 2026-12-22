@@ -1,4 +1,4 @@
-const CACHE_NAME = "christmas-share-shell-v7";
+const CACHE_NAME = "christmas-share-shell-v8";
 const SHELL = [
   "./",
   "./index.html",

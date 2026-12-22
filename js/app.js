@@ -1594,7 +1594,7 @@ function configureShare() {
   pasteDialog.querySelector(".btn").onclick=()=>{
     try{
       const url=new URL(pasteDialog.querySelector("textarea").value.trim());
-      if(url.origin!=="https://silencer3zz.github.io" || url.pathname!=="/christmas-tree-personal/" ||
+      if(url.origin!=="https://silencer3zz.github.io" || !["/christmas-tree-personal/","/t/"].includes(url.pathname) ||
         !/^#(?:portable|share|s)=/.test(url.hash))throw Error();
       location.hash=url.hash;location.reload();
     }catch{pasteDialog.querySelector('[role="status"]').textContent="链接无效或不完整，请复制完整链接。";}
@@ -1608,7 +1608,7 @@ function configureShare() {
     try{
       if(file.size>1100000)throw Error();
       const url=new URL((await file.text()).trim());
-      if(url.origin!=="https://silencer3zz.github.io" || url.pathname!=="/christmas-tree-personal/" ||
+      if(url.origin!=="https://silencer3zz.github.io" || !["/christmas-tree-personal/","/t/"].includes(url.pathname) ||
         !/^#(?:portable|share|s)=/.test(url.hash))throw Error();
       location.hash=url.hash;location.reload();
     }catch{toast("分享文件无效或不完整。");}
@@ -1626,7 +1626,7 @@ function configureShare() {
     const full=prompt("粘贴想要撤销的完整分享链接：");if(!full)return;
     try{
       const u=new URL(full.trim()),share=parseShare(u.hash);
-      if(u.origin!==location.origin||u.pathname!==location.pathname||!share)throw Error("这不是有效的圣诞树分享链接。");
+      if(u.origin!==location.origin||!["/christmas-tree-personal/","/t/"].includes(u.pathname)||!share)throw Error("这不是有效的圣诞树分享链接。");
       if(!confirm("撤销后此链接将不能打开，确定吗？"))return;
       await revokeAlbum(share.id,code.value.trim());
       history=history.filter(x=>x.id!==share.id);save();refresh();status.textContent="链接已撤销。";

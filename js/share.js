@@ -12,6 +12,11 @@ export const unbase64 = s => Uint8Array.from(atob(s),c=>c.charCodeAt(0));
 const base64url = bytes => base64(bytes).replaceAll("+","-").replaceAll("/","_").replace(/=+$/,"");
 const fromBase64url = s => unbase64(s.replaceAll("-","+").replaceAll("_","/"));
 export function parseShare(hash){
+  const tiny = /^#s=([A-Za-z0-9_-]{22})$/.exec(hash);
+  if(tiny){
+    const id=Array.from(fromBase64url(tiny[1]), b=>b.toString(16).padStart(2,"0")).join("");
+    return {id};
+  }
   const short = /^#s=([A-Za-z0-9_-]{22})([A-Za-z0-9_-]{43})$/.exec(hash);
   if(short){
     const id=Array.from(fromBase64url(short[1]), b=>b.toString(16).padStart(2,"0")).join("");
@@ -22,7 +27,7 @@ export function parseShare(hash){
 }
 export async function encryptAlbum(album){
   const plain = strToBytes(JSON.stringify(album));
-  if(plain.length+28>MAX_BYTES) throw Error("分享内容超过 20 MB，请减少照片数量。");
+  if(plain.length+60>MAX_BYTES) throw Error("分享内容超过 20 MB，请减少照片数量。");
   const key = await crypto.subtle.generateKey({name:"AES-GCM",length:256},true,["encrypt","decrypt"]);
   const iv=crypto.getRandomValues(new Uint8Array(12));
   const enc=new Uint8Array(await crypto.subtle.encrypt({name:"AES-GCM",iv},key,plain));
@@ -80,9 +85,12 @@ export async function publishAlbum(rows,details,ownerCode){
   }
   if(!photos.length)throw Error("没有可分享的照片。");
   const {body,key}=await encryptAlbum({v:1,photos,...details});
+  const keyBytes=fromBase64url(key);
+  const envelope=new Uint8Array(keyBytes.length+body.length);
+  envelope.set(keyBytes);envelope.set(body,keyBytes.length);
   let res;
   try {
-    res=await fetch(ENDPOINT+"/api/share",{...clientOptions,method:"POST",headers:{"Authorization":"Bearer "+ownerCode,"Content-Type":"application/octet-stream"},body});
+    res=await fetch(ENDPOINT+"/api/share",{...clientOptions,method:"POST",headers:{"Authorization":"Bearer "+ownerCode,"Content-Type":"application/octet-stream"},body:envelope});
   } catch {
     throw Error("无法连接分享服务，请检查网络后重试。");
   }
@@ -91,15 +99,20 @@ export async function publishAlbum(rows,details,ownerCode){
   const result=await res.json();
   if(!/^[0-9a-f]{32}$/.test(result.id))throw Error("分享服务返回无效结果。");
   const idBytes=Uint8Array.from(result.id.match(/../g), part=>parseInt(part,16));
-  const url=new URL("https://silencer3zz.github.io/christmas-tree-personal/");
-  url.hash="s="+base64url(idBytes)+key;
+  const url=new URL("https://silencer3zz.github.io/t/");
+  url.hash="s="+base64url(idBytes);
   return {id:result.id,url:url.href,createdAt:Date.now(),ownerCode};
 }
 export async function readAlbum(share){
   const res=await fetch(ENDPOINT+"/api/share/"+share.id,clientOptions);
   if(res.status===404||res.status===410)throw Error("该分享链接已失效或被撤销。");
   if(!res.ok)throw Error("无法加载共享照片，请检查网络。");
-  return decryptAlbum(new Uint8Array(await res.arrayBuffer()),share.key);
+  const bytes=new Uint8Array(await res.arrayBuffer());
+  if(!share.key){
+    if(bytes.length<61)throw Error("相册内容无效。");
+    return decryptAlbum(bytes.subarray(32),base64url(bytes.subarray(0,32)));
+  }
+  return decryptAlbum(bytes,share.key);
 }
 export async function revokeAlbum(id,ownerCode){
   if(!/^[0-9a-f]{32}$/.test(id))throw Error("无效链接。");
