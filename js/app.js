@@ -8,9 +8,9 @@ import { t, getLang, setLang, applyI18n } from "./i18n.js";
 import { savePhoto, loadPhotos, clearPhotos, deletePhoto } from "./store.js";
 import { Music } from "./music.js";
 import { HandTracker } from "./hands.js";
-import { parseShare, publishAlbum, readAlbum, revokeAlbum, unbase64 } from "./share.js";
+import { parseShare, publishPortable, readPortable, readAlbum, revokeAlbum, unbase64 } from "./share.js";
 const sharedLink = parseShare(location.hash);
-const sharedView = location.hash.startsWith("#share=");
+const sharedView = location.hash.startsWith("#share=") || location.hash.startsWith("#portable=");
 
 const $ = (id) => document.getElementById(id);
 
@@ -1439,23 +1439,36 @@ function configureShare() {
   try { history=JSON.parse(localStorage.getItem("sm-share-history-v1")||"[]"); } catch {}
   if(!Array.isArray(history)) history=[];
   history=history.filter(x=>x && typeof x.url==="string" && typeof x.id==="string");
-  function save(){try{localStorage.setItem("sm-share-history-v1",JSON.stringify(history));}catch{}}
+  function save(){
+    const saved=[];
+    let size=0;
+    for(const entry of history){
+      if(size+entry.url.length>1500000) continue;
+      saved.push(entry);size+=entry.url.length;
+    }
+    try{localStorage.setItem("sm-share-history-v1",JSON.stringify(saved));}catch{}
+  }
   function refresh(){
     $("shareResults").hidden=!history.length;
     $("shareSelect").replaceChildren(...history.map((s,i)=>{
       const o=document.createElement("option"); o.value=s.id;o.textContent="链接 "+(i+1)+" · "+new Date(s.createdAt||Date.now()).toLocaleDateString()+" 创建";return o;
     }));
     $("shareUrl").value=history[0]?.url||"";
+    $("revokeShare").disabled=!!history[0]?.portable;
   }
-  $("shareSelect").onchange=()=>{$("shareUrl").value=history.find(x=>x.id===$("shareSelect").value)?.url||"";};
+  $("shareSelect").onchange=()=>{
+    const entry=history.find(x=>x.id===$("shareSelect").value);
+    $("shareUrl").value=entry?.url||"";
+    $("revokeShare").disabled=!!entry?.portable;
+  };
   $("btnShare").onclick=()=>{status.textContent="";refresh();dlg.showModal();};
   $("createShare").onclick=async()=>{
-    const btn=$("createShare");if(code.value.trim().length<12){status.textContent="请设置至少 12 位授权码，并妥善保存。";return;}
+    const btn=$("createShare");
     btn.disabled=true;status.textContent="正在加密照片并生成链接…";
     try{
       if(addingPhotos)throw Error("请等待照片保存完成。");
       const rows=await loadPhotos(PHOTO_COLLECTION);
-      const result=await publishAlbum(rows,{theme:state.theme,title:$("title").textContent.slice(0,200),subtitle:$("subtitle").textContent.slice(0,300)},code.value.trim());
+      const result=await publishPortable(rows,{theme:state.theme,title:$("title").textContent.slice(0,200),subtitle:$("subtitle").textContent.slice(0,300)});
       history.unshift(result);save();refresh();status.textContent="分享链接已生成，可直接复制给朋友。";
     }catch(e){status.textContent=e.message||"分享失败。";}finally{btn.disabled=false;}
   };
@@ -1490,8 +1503,8 @@ function configureShare() {
 async function restoreShared(){
   const badge=document.createElement("div");badge.className="shared-status";badge.textContent="正在载入共享回忆…";document.body.append(badge);
   try{
-    if(!sharedLink)throw Error("链接不完整，请重新复制完整的分享链接。");
-    const album=await readAlbum(sharedLink);
+    if(!sharedLink && !location.hash.startsWith("#portable="))throw Error("链接不完整，请重新复制完整的分享链接。");
+    const album=location.hash.startsWith("#portable=") ? await readPortable(location.hash) : await readAlbum(sharedLink);
     const loaded=[];
     for(const item of album.photos){
       const bytes=unbase64(item.jpg);

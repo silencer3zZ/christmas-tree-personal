@@ -36,6 +36,32 @@ export async function decryptAlbum(body,rawKey){
   return a;
 }
 const clientOptions={cache:"no-store",credentials:"omit",redirect:"error",referrerPolicy:"no-referrer"};
+export async function publishPortable(rows, details) {
+  if (!rows.length) throw Error("请先添加照片。");
+  if (rows.length > 10) throw Error("直接分享最多支持十张照片。");
+  let photos = [];
+  for (const row of rows) {
+    const bitmap = await createImageBitmap(row.blob);
+    try {
+      const scale = Math.min(1, 480 / Math.max(bitmap.width, bitmap.height));
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+      canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+      canvas.getContext("2d").drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+      photos.push({jpg:canvas.toDataURL("image/jpeg", 0.55).split(",")[1], caption:String(row.caption || "").slice(0,80)});
+    } finally { bitmap.close(); }
+  }
+  const {body,key} = await encryptAlbum({v:1, photos, ...details});
+  const url = new URL("https://silencer3zz.github.io/christmas-tree-personal/");
+  url.hash = "portable=" + key + "." + base64url(body);
+  if (url.href.length > 1000000) throw Error("链接过长，请减少照片数量。");
+  return {id:"portable-" + crypto.randomUUID(),url:url.href,createdAt:Date.now(),portable:true};
+}
+export async function readPortable(hash) {
+  const match = /^#portable=([A-Za-z0-9_-]{43})\.([A-Za-z0-9_-]+)$/.exec(hash);
+  if (!match || hash.length > 1000000) throw Error("分享链接不完整。");
+  return decryptAlbum(fromBase64url(match[2]), match[1]);
+}
 export async function publishAlbum(rows,details,ownerCode){
   if(!rows.length)throw Error("请先添加照片。");
   if(rows.length>MAX_PHOTOS)throw Error("每次最多分享 100 张照片。");
