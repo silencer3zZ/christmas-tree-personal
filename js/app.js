@@ -1450,7 +1450,7 @@ function configureShare() {
   $("shareSelect").onchange=()=>{$("shareUrl").value=history.find(x=>x.id===$("shareSelect").value)?.url||"";};
   $("btnShare").onclick=()=>{status.textContent="";refresh();dlg.showModal();};
   $("createShare").onclick=async()=>{
-    const btn=$("createShare");if(!code.value.trim()){status.textContent="请输入发布授权码。";return;}
+    const btn=$("createShare");if(code.value.trim().length<12){status.textContent="请设置至少 12 位授权码，并妥善保存。";return;}
     btn.disabled=true;status.textContent="正在加密照片并生成链接…";
     try{
       if(addingPhotos)throw Error("请等待照片保存完成。");
@@ -1464,13 +1464,13 @@ function configureShare() {
     catch{$("shareUrl").select();status.textContent="请长按链接手动复制。";}
   };
   $("revokeShare").onclick=async()=>{
-    const id=$("shareSelect").value;if(!code.value.trim()){status.textContent="请输入发布授权码。";return;}
+    const id=$("shareSelect").value;if(code.value.trim().length<12){status.textContent="请设置至少 12 位授权码，并妥善保存。";return;}
     if(!confirm("撤销后此链接将不能打开，确定吗？"))return;
     try{await revokeAlbum(id,code.value.trim());history=history.filter(x=>x.id!==id);save();refresh();status.textContent="链接已撤销。";}
     catch(e){status.textContent=e.message||"撤销失败。";}
   };
   $("revokeAnyShare").onclick=async()=>{
-    if(!code.value.trim()){status.textContent="请输入发布授权码。";return;}
+    if(code.value.trim().length<12){status.textContent="请设置至少 12 位授权码，并妥善保存。";return;}
     const full=prompt("粘贴想要撤销的完整分享链接：");if(!full)return;
     try{
       const u=new URL(full.trim()),share=parseShare(u.hash);

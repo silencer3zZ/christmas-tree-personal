@@ -1,4 +1,4 @@
-const ENDPOINT = "https://silencer-christmas-share.effortlessmongoose2048.chatgpt.site";
+const ENDPOINT = "https://christmas-memory-share-26067.effortlessmongoose2048.chatgpt.site";
 const MAX_BYTES = 20 * 1024 * 1024;
 const MAX_PHOTOS = 100;
 const strToBytes = s => new TextEncoder().encode(s);

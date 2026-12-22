@@ -1,4 +1,4 @@
-const CACHE_NAME = "magic-christmas-self-upload-shell-v2";
+const CACHE_NAME = "christmas-share-shell-v3";
 const SHELL = [
   "./",
   "./index.html",
