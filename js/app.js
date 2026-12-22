@@ -8,6 +8,9 @@ import { t, getLang, setLang, applyI18n } from "./i18n.js";
 import { savePhoto, loadPhotos, clearPhotos, deletePhoto } from "./store.js";
 import { Music } from "./music.js";
 import { HandTracker } from "./hands.js";
+import { parseShare, publishAlbum, readAlbum, revokeAlbum, unbase64 } from "./share.js";
+const sharedLink = parseShare(location.hash);
+const sharedView = location.hash.startsWith("#share=");
 
 const $ = (id) => document.getElementById(id);
 
@@ -974,6 +977,7 @@ const dateCaption = (ms) => {
 
 let addingPhotos = false;
 async function addFiles(files) {
+  if (sharedView) return toast("共享相册为只读，请另开原网址添加自己的照片。");
   const list = [...files].filter((file) => file.type.startsWith("image/"));
   if (!list.length) return;
   if (addingPhotos) return toast("正在处理照片，请稍等");
@@ -1429,10 +1433,83 @@ function refreshLangUi() {
   }
 }
 
+function configureShare() {
+  const dlg=$("shareDialog"), status=$("shareStatus"), code=$("shareCode");
+  let history=[];
+  try { history=JSON.parse(localStorage.getItem("sm-share-history-v1")||"[]"); } catch {}
+  if(!Array.isArray(history)) history=[];
+  history=history.filter(x=>x && typeof x.url==="string" && typeof x.id==="string");
+  function save(){try{localStorage.setItem("sm-share-history-v1",JSON.stringify(history));}catch{}}
+  function refresh(){
+    $("shareResults").hidden=!history.length;
+    $("shareSelect").replaceChildren(...history.map((s,i)=>{
+      const o=document.createElement("option"); o.value=s.id;o.textContent="链接 "+(i+1)+" · "+new Date(s.createdAt||Date.now()).toLocaleDateString()+" 创建";return o;
+    }));
+    $("shareUrl").value=history[0]?.url||"";
+  }
+  $("shareSelect").onchange=()=>{$("shareUrl").value=history.find(x=>x.id===$("shareSelect").value)?.url||"";};
+  $("btnShare").onclick=()=>{status.textContent="";refresh();dlg.showModal();};
+  $("createShare").onclick=async()=>{
+    const btn=$("createShare");if(!code.value.trim()){status.textContent="请输入发布授权码。";return;}
+    btn.disabled=true;status.textContent="正在加密照片并生成链接…";
+    try{
+      if(addingPhotos)throw Error("请等待照片保存完成。");
+      const rows=await loadPhotos(PHOTO_COLLECTION);
+      const result=await publishAlbum(rows,{theme:state.theme,title:$("title").textContent.slice(0,200),subtitle:$("subtitle").textContent.slice(0,300)},code.value.trim());
+      history.unshift(result);save();refresh();status.textContent="分享链接已生成，可直接复制给朋友。";
+    }catch(e){status.textContent=e.message||"分享失败。";}finally{btn.disabled=false;}
+  };
+  $("copyShare").onclick=async()=>{
+    try{await navigator.clipboard.writeText($("shareUrl").value);status.textContent="链接已复制。";}
+    catch{$("shareUrl").select();status.textContent="请长按链接手动复制。";}
+  };
+  $("revokeShare").onclick=async()=>{
+    const id=$("shareSelect").value;if(!code.value.trim()){status.textContent="请输入发布授权码。";return;}
+    if(!confirm("撤销后此链接将不能打开，确定吗？"))return;
+    try{await revokeAlbum(id,code.value.trim());history=history.filter(x=>x.id!==id);save();refresh();status.textContent="链接已撤销。";}
+    catch(e){status.textContent=e.message||"撤销失败。";}
+  };
+  $("revokeAnyShare").onclick=async()=>{
+    if(!code.value.trim()){status.textContent="请输入发布授权码。";return;}
+    const full=prompt("粘贴想要撤销的完整分享链接：");if(!full)return;
+    try{
+      const u=new URL(full.trim()),share=parseShare(u.hash);
+      if(u.origin!==location.origin||u.pathname!==location.pathname||!share)throw Error("这不是有效的圣诞树分享链接。");
+      if(!confirm("撤销后此链接将不能打开，确定吗？"))return;
+      await revokeAlbum(share.id,code.value.trim());
+      history=history.filter(x=>x.id!==share.id);save();refresh();status.textContent="链接已撤销。";
+    }catch(e){status.textContent=e.message||"撤销失败。";}
+  };
+  if(sharedView){
+    $("btnShare").hidden=true;$("btnClear").hidden=true;
+    $("inputPhotos").disabled=true;
+    document.querySelectorAll(".upload-mini,.upload").forEach(el=>el.hidden=true);
+    $("title").contentEditable="false";$("subtitle").contentEditable="false";
+  }
+}
+async function restoreShared(){
+  const badge=document.createElement("div");badge.className="shared-status";badge.textContent="正在载入共享回忆…";document.body.append(badge);
+  try{
+    if(!sharedLink)throw Error("链接不完整，请重新复制完整的分享链接。");
+    const album=await readAlbum(sharedLink);
+    const loaded=[];
+    for(const item of album.photos){
+      const bytes=unbase64(item.jpg);
+      const bitmap=await toBitmap(new Blob([bytes],{type:"image/jpeg"}));
+      loaded.push(new Photo(bitmap,{caption:item.caption.slice(0,80),coverSource:demoCard(loaded.length)}));
+    }
+    photos.push(...loaded);
+    if(THEMES[album.theme])applyTheme(album.theme);
+    if(typeof album.title==="string")$("title").textContent=album.title.slice(0,200);
+    if(typeof album.subtitle==="string")$("subtitle").textContent=album.subtitle.slice(0,300);
+    layoutPhotos();badge.textContent="共享回忆 · "+photos.length+" 张";setTimeout(()=>badge.remove(),4500);
+  }catch(e){badge.textContent=e.message||"无法打开共享相册。";showDemo();}
+}
 function wireUi() {
   document.querySelector(".memory-tools").id = "memoryTools";
   addMemoryViewerControls();
   buildManualControls();
+  configureShare();
   $("btnLang").onclick = () => {
     setLang(getLang() === "zh" ? "en" : "zh");
     refreshLangUi();
@@ -1469,6 +1546,7 @@ function wireUi() {
   $("btnRandom").onclick = focusRandom;
   $("btnBack").onclick = () => focusPhoto(null);
   $("btnClear").onclick = async () => {
+    if (sharedView) return;
     await clearPhotos(PHOTO_COLLECTION);
     localStorage.setItem(PHOTO_ALBUM_MODE_KEY, "curated");
     focusPhoto(null);
@@ -1627,7 +1705,7 @@ if (params.has("clean")) {
 resize();
 refreshLangUi();
 await document.fonts.ready.catch(() => {});
-await restorePhotos();
+if(sharedView) await restoreShared(); else await restorePhotos();
 frame();
 if ("serviceWorker" in navigator && window.isSecureContext) {
   window.addEventListener("load", () => navigator.serviceWorker.register("./sw.js", { scope: "./" }).catch((error) => console.warn("Offline page support is unavailable", error)));
