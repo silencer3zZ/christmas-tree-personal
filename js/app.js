@@ -8,9 +8,9 @@ import { t, getLang, setLang, applyI18n } from "./i18n.js";
 import { savePhoto, loadPhotos, clearPhotos, deletePhoto } from "./store.js";
 import { Music } from "./music.js";
 import { HandTracker } from "./hands.js";
-import { parseShare, publishPortable, readPortable, readAlbum, revokeAlbum, unbase64 } from "./share.js";
+import { parseShare, publishAlbum, readPortable, readAlbum, revokeAlbum, unbase64 } from "./share.js";
 const sharedLink = parseShare(location.hash);
-const sharedView = location.hash.startsWith("#share=") || location.hash.startsWith("#portable=");
+const sharedView = location.hash.startsWith("#share=") || location.hash.startsWith("#portable=") || location.hash.startsWith("#s=");
 
 const $ = (id) => document.getElementById(id);
 
@@ -1554,7 +1554,8 @@ function configureShare() {
     try{
       if(addingPhotos)throw Error("请等待照片保存完成。");
       const rows=await loadPhotos(PHOTO_COLLECTION);
-      const result=await publishPortable(rows,{theme:state.theme,title:$("title").textContent.slice(0,200),subtitle:$("subtitle").textContent.slice(0,300)});
+      const ownerCode=crypto.randomUUID()+crypto.randomUUID();
+      const result=await publishAlbum(rows,{theme:state.theme,title:$("title").textContent.slice(0,200),subtitle:$("subtitle").textContent.slice(0,300)},ownerCode);
       history.unshift(result);save();refresh();status.textContent="分享链接已生成，可直接复制给朋友。";
     }catch(e){status.textContent=e.message||"分享失败。";}finally{btn.disabled=false;}
   };
@@ -1594,7 +1595,7 @@ function configureShare() {
     try{
       const url=new URL(pasteDialog.querySelector("textarea").value.trim());
       if(url.origin!=="https://silencer3zz.github.io" || url.pathname!=="/christmas-tree-personal/" ||
-        !/^#(?:portable|share)=/.test(url.hash))throw Error();
+        !/^#(?:portable|share|s)=/.test(url.hash))throw Error();
       location.hash=url.hash;location.reload();
     }catch{pasteDialog.querySelector('[role="status"]').textContent="链接无效或不完整，请复制完整链接。";}
   };
@@ -1608,14 +1609,16 @@ function configureShare() {
       if(file.size>1100000)throw Error();
       const url=new URL((await file.text()).trim());
       if(url.origin!=="https://silencer3zz.github.io" || url.pathname!=="/christmas-tree-personal/" ||
-        !/^#(?:portable|share)=/.test(url.hash))throw Error();
+        !/^#(?:portable|share|s)=/.test(url.hash))throw Error();
       location.hash=url.hash;location.reload();
     }catch{toast("分享文件无效或不完整。");}
   };
   $("revokeShare").onclick=async()=>{
-    const id=$("shareSelect").value;if(code.value.trim().length<12){status.textContent="请设置至少 12 位授权码，并妥善保存。";return;}
+    const id=$("shareSelect").value;
+    const ownerCode=history.find(x=>x.id===id)?.ownerCode || code.value.trim();
+    if(ownerCode.length<12){status.textContent="请填写创建该链接时的授权码。";return;}
     if(!confirm("撤销后此链接将不能打开，确定吗？"))return;
-    try{await revokeAlbum(id,code.value.trim());history=history.filter(x=>x.id!==id);save();refresh();status.textContent="链接已撤销。";}
+    try{await revokeAlbum(id,ownerCode);history=history.filter(x=>x.id!==id);save();refresh();status.textContent="链接已撤销。";}
     catch(e){status.textContent=e.message||"撤销失败。";}
   };
   $("revokeAnyShare").onclick=async()=>{
@@ -1639,7 +1642,7 @@ function configureShare() {
 async function restoreShared(){
   const badge=document.createElement("div");badge.className="shared-status";badge.textContent="正在载入共享回忆…";document.body.append(badge);
   try{
-    if(!sharedLink && !location.hash.startsWith("#portable="))throw Error("链接不完整，请重新复制完整的分享链接。");
+      if(!sharedLink && !location.hash.startsWith("#portable="))throw Error("链接不完整，请重新复制完整的分享链接。");
     const album=location.hash.startsWith("#portable=") ? await readPortable(location.hash) : await readAlbum(sharedLink);
     const loaded=[];
     for(const item of album.photos){

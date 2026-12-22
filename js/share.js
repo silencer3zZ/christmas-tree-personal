@@ -12,6 +12,11 @@ export const unbase64 = s => Uint8Array.from(atob(s),c=>c.charCodeAt(0));
 const base64url = bytes => base64(bytes).replaceAll("+","-").replaceAll("/","_").replace(/=+$/,"");
 const fromBase64url = s => unbase64(s.replaceAll("-","+").replaceAll("_","/"));
 export function parseShare(hash){
+  const short = /^#s=([A-Za-z0-9_-]{22})([A-Za-z0-9_-]{43})$/.exec(hash);
+  if(short){
+    const id=Array.from(fromBase64url(short[1]), b=>b.toString(16).padStart(2,"0")).join("");
+    return {id,key:short[2]};
+  }
   const m=/^#share=([0-9a-f]{32})\.([A-Za-z0-9_-]{43})$/.exec(hash);
   return m?{id:m[1],key:m[2]}:null;
 }
@@ -75,13 +80,20 @@ export async function publishAlbum(rows,details,ownerCode){
   }
   if(!photos.length)throw Error("没有可分享的照片。");
   const {body,key}=await encryptAlbum({v:1,photos,...details});
-  const res=await fetch(ENDPOINT+"/api/share",{...clientOptions,method:"POST",headers:{"Authorization":"Bearer "+ownerCode,"Content-Type":"application/octet-stream"},body});
+  let res;
+  try {
+    res=await fetch(ENDPOINT+"/api/share",{...clientOptions,method:"POST",headers:{"Authorization":"Bearer "+ownerCode,"Content-Type":"application/octet-stream"},body});
+  } catch {
+    throw Error("无法连接分享服务，请检查网络后重试。");
+  }
   if(res.status===401)throw Error("发布授权码不正确。");
   if(!res.ok)throw Error("分享上传失败，请检查网络或稍后重试。");
   const result=await res.json();
   if(!/^[0-9a-f]{32}$/.test(result.id))throw Error("分享服务返回无效结果。");
-  const url=new URL(location.href);url.search="";url.hash="share="+result.id+"."+key;
-  return {id:result.id,url:url.href,createdAt:Date.now()};
+  const idBytes=Uint8Array.from(result.id.match(/../g), part=>parseInt(part,16));
+  const url=new URL("https://silencer3zz.github.io/christmas-tree-personal/");
+  url.hash="s="+base64url(idBytes)+key;
+  return {id:result.id,url:url.href,createdAt:Date.now(),ownerCode};
 }
 export async function readAlbum(share){
   const res=await fetch(ENDPOINT+"/api/share/"+share.id,clientOptions);
