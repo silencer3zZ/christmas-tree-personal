@@ -976,16 +976,24 @@ const dateCaption = (ms) => {
 };
 
 let addingPhotos = false;
+const MAX_CUSTOM_PHOTOS = 10;
 async function addFiles(files) {
   if (sharedView) return toast("共享相册为只读，请另开原网址添加自己的照片。");
   const list = [...files].filter((file) => file.type.startsWith("image/"));
   if (!list.length) return;
   if (addingPhotos) return toast("正在处理照片，请稍等");
+  if (photos.filter(photo => !photo.demo).length >= MAX_CUSTOM_PHOTOS)
+    return toast("最多添加十张照片，请先清空自定义照片再添加。");
   addingPhotos = true;
   let added = 0;
   let skipped = 0;
+  let full = false;
   try {
     for (const file of list) {
+      if (photos.filter(photo => !photo.demo).length >= MAX_CUSTOM_PHOTOS) {
+        full = true;
+        break;
+      }
       try {
         const bitmap = await toBitmap(file);
         const { canvas: image, blob } = await shrink(bitmap, mobileViewport ? 960 : 1280);
@@ -1016,7 +1024,7 @@ async function addFiles(files) {
     addingPhotos = false;
   }
   layoutPhotos();
-  toast(added ? `已添加 ${added} 张照片` : skipped ? "这些照片已经添加过了" : "没有成功添加照片");
+  toast(full ? `已添加 ${added} 张，照片已满十张，超出部分已跳过。` : added ? `已添加 ${added} 张照片` : skipped ? "这些照片已经添加过了" : "没有成功添加照片");
 }
 
 async function restorePhotos() {
