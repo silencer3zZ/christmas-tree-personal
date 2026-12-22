@@ -30,6 +30,7 @@ export async function savePhoto(record) {
     await run("readwrite", (s) => s.put(record));
   } catch (e) {
     console.warn("Could not save photo", e);
+    throw e;
   }
 }
 
@@ -66,5 +67,6 @@ export async function deletePhoto(id) {
     await run("readwrite", (s) => s.delete(id));
   } catch (e) {
     console.warn("Could not remove duplicate photo", e);
+    throw e;
   }
 }

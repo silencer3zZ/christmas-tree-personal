@@ -1013,8 +1013,8 @@ async function addFiles(files) {
         const id = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
         const caption = dateCaption(file.lastModified || Date.now());
         const coverSource = demoCard(photos.length);
-        photos.push(new Photo(image, { caption, id, coverSource, fingerprint }));
         await savePhoto({ id, blob, caption, fingerprint, collection: PHOTO_COLLECTION, added: Date.now() + added });
+        photos.push(new Photo(image, { caption, id, coverSource, fingerprint }));
         added++;
       } catch (error) {
         console.warn("Skipped a file", file.name, error);
@@ -1441,6 +1441,84 @@ function refreshLangUi() {
   }
 }
 
+function configurePhotoManager() {
+  if (sharedView) return;
+  const dialog = document.createElement("dialog");
+  dialog.className = "share-dialog photo-manager";
+  dialog.innerHTML = '<form method="dialog"><button class="share-close" aria-label="关闭">×</button></form><h2>管理照片</h2><p>最多十张。可以替换或删除单张照片。</p><div class="managed-list"></div><button class="btn wide manage-add">增加照片</button><input class="manage-file" type="file" accept="image/*" hidden><p class="manage-status" role="status"></p>';
+  document.body.append(dialog);
+  const open = document.createElement("button");
+  open.className = "btn wide";
+  open.textContent = "管理照片";
+  open.hidden = sharedView;
+  $("btnClear").before(open);
+  const list = dialog.querySelector(".managed-list");
+  const input = dialog.querySelector(".manage-file");
+  const status = dialog.querySelector(".manage-status");
+  const add = dialog.querySelector(".manage-add");
+  let urls = [], target = null, busy = false;
+  function release() { urls.forEach(url => URL.revokeObjectURL(url)); urls = []; }
+  async function render() {
+    release();
+    list.replaceChildren();
+    const rows = localStorage.getItem(PHOTO_ALBUM_MODE_KEY) === "custom" ? await loadPhotos(PHOTO_COLLECTION) : [];
+    add.disabled = rows.length >= MAX_CUSTOM_PHOTOS;
+    status.textContent = rows.length + " / " + MAX_CUSTOM_PHOTOS + " 张";
+    for (const [index, row] of rows.entries()) {
+      const item = document.createElement("div");
+      item.className = "managed-row";
+      const image = document.createElement("img");
+      const url = URL.createObjectURL(row.blob);
+      urls.push(url); image.src = url; image.alt = "照片 " + (index + 1);
+      const label = document.createElement("span");
+      label.textContent = "第 " + (index + 1) + " 张";
+      const replace = document.createElement("button");
+      replace.className = "btn"; replace.textContent = "替换";
+      replace.onclick = () => { if (!busy) { target = row; input.multiple = false; input.click(); } };
+      const remove = document.createElement("button");
+      remove.className = "btn"; remove.textContent = "删除";
+      remove.onclick = async () => {
+        if (busy || !confirm("删除这张照片？")) return;
+        await update(async () => { await deletePhoto(row.id); await reloadScene(); });
+      };
+      item.append(image, label, replace, remove); list.append(item);
+    }
+  }
+  async function reloadScene() {
+    focusPhoto(null);
+    photos.splice(0).forEach(photo => photo.dispose());
+    await restorePhotos();
+  }
+  async function update(action) {
+    if (busy) return;
+    busy = true;
+    try { await action(); await render(); }
+    catch (error) { status.textContent = "操作失败，请检查浏览器存储空间后重试。"; console.warn(error); }
+    finally { busy = false; }
+  }
+  open.onclick = async () => { dialog.showModal(); await render(); };
+  dialog.addEventListener("close", release);
+  add.onclick = () => { if (!busy) { target = null; input.multiple = true; input.click(); } };
+  input.onchange = async () => {
+    const files = [...input.files]; input.value = "";
+    if (!files.length) return;
+    const row = target; target = null;
+    await update(async () => {
+      if (!row) { await addFiles(files); return; }
+      const bitmap = await toBitmap(files[0]);
+      try {
+        const {blob} = await shrink(bitmap, mobileViewport ? 960 : 1280);
+        const fingerprint = await photoFingerprint(blob);
+        const rows = await loadPhotos(PHOTO_COLLECTION);
+        if (rows.some(other => other.id !== row.id && other.fingerprint === fingerprint)) {
+          status.textContent = "这张照片已经在相册中。"; throw Error("照片重复");
+        }
+        await savePhoto({...row, blob, fingerprint, caption:dateCaption(files[0].lastModified || Date.now())});
+      } finally { bitmap.close?.(); }
+      await reloadScene();
+    });
+  };
+}
 function configureShare() {
   const dlg=$("shareDialog"), status=$("shareStatus"), code=$("shareCode");
   let history=[];
@@ -1482,7 +1560,57 @@ function configureShare() {
   };
   $("copyShare").onclick=async()=>{
     try{await navigator.clipboard.writeText($("shareUrl").value);status.textContent="链接已复制。";}
-    catch{$("shareUrl").select();status.textContent="请长按链接手动复制。";}
+    catch{
+      const field=document.createElement("textarea");
+      field.value=$("shareUrl").value;field.style.cssText="position:fixed;opacity:0";
+      dlg.append(field);field.select();
+      const copied=document.execCommand("copy");field.remove();
+      status.textContent=copied ? "链接已复制。若聊天软件无法粘贴，请下载分享文件。" : "复制失败，请下载分享文件。";
+    }
+  };
+  const download=document.createElement("button");
+  download.className="btn wide";download.textContent="下载分享文件";
+  $("shareResults").append(download);
+  download.onclick=()=>{
+    const url=$("shareUrl").value;if(!url)return;
+    const blob=new Blob([url],{type:"text/plain;charset=utf-8"});
+    const objectUrl=URL.createObjectURL(blob), a=document.createElement("a");
+    a.href=objectUrl;a.download="圣诞树分享.txt";a.click();
+    setTimeout(()=>URL.revokeObjectURL(objectUrl),30000);
+    status.textContent="已下载分享文件，可直接发送给朋友。";
+  };
+  const openFile=document.createElement("button");
+  openFile.className="btn wide";openFile.textContent="打开分享文件";
+  $("btnClear").before(openFile);
+  const pasteButton=document.createElement("button");
+  pasteButton.className="btn wide";pasteButton.textContent="粘贴分享链接";
+  openFile.before(pasteButton);
+  const pasteDialog=document.createElement("dialog");
+  pasteDialog.className="share-dialog";
+  pasteDialog.innerHTML='<form method="dialog"><button class="share-close" aria-label="关闭">×</button></form><h2>打开分享链接</h2><textarea rows="4" placeholder="在这里粘贴完整链接" style="width:100%;box-sizing:border-box"></textarea><button class="btn wide">打开相册</button><p role="status"></p>';
+  document.body.append(pasteDialog);
+  pasteButton.onclick=()=>pasteDialog.showModal();
+  pasteDialog.querySelector(".btn").onclick=()=>{
+    try{
+      const url=new URL(pasteDialog.querySelector("textarea").value.trim());
+      if(url.origin!=="https://silencer3zz.github.io" || url.pathname!=="/christmas-tree-personal/" ||
+        !/^#(?:portable|share)=/.test(url.hash))throw Error();
+      location.hash=url.hash;location.reload();
+    }catch{pasteDialog.querySelector('[role="status"]').textContent="链接无效或不完整，请复制完整链接。";}
+  };
+  const fileInput=document.createElement("input");
+  fileInput.type="file";fileInput.accept=".txt,text/plain";fileInput.hidden=true;
+  document.body.append(fileInput);
+  openFile.onclick=()=>fileInput.click();
+  fileInput.onchange=async()=>{
+    const file=fileInput.files[0];fileInput.value="";if(!file)return;
+    try{
+      if(file.size>1100000)throw Error();
+      const url=new URL((await file.text()).trim());
+      if(url.origin!=="https://silencer3zz.github.io" || url.pathname!=="/christmas-tree-personal/" ||
+        !/^#(?:portable|share)=/.test(url.hash))throw Error();
+      location.hash=url.hash;location.reload();
+    }catch{toast("分享文件无效或不完整。");}
   };
   $("revokeShare").onclick=async()=>{
     const id=$("shareSelect").value;if(code.value.trim().length<12){status.textContent="请设置至少 12 位授权码，并妥善保存。";return;}
@@ -1531,6 +1659,7 @@ function wireUi() {
   addMemoryViewerControls();
   buildManualControls();
   configureShare();
+  configurePhotoManager();
   $("btnLang").onclick = () => {
     setLang(getLang() === "zh" ? "en" : "zh");
     refreshLangUi();
