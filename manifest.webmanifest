@@ -1,0 +1,16 @@
+{
+  "id": "./",
+  "name": "圣诞回忆树 · 自助照片版",
+  "short_name": "自助回忆树",
+  "description": "添加本机照片，装饰圣诞树并展开星河。",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
+  "orientation": "any",
+  "background_color": "#062a2a",
+  "theme_color": "#062a2a",
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}
