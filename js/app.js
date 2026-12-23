@@ -9,6 +9,7 @@ import { savePhoto, loadPhotos, clearPhotos, deletePhoto } from "./store.js";
 import { Music } from "./music.js";
 import { HandTracker } from "./hands.js";
 import { parseShare, publishAlbum, readPortable, readAlbum, revokeAlbum, unbase64 } from "./share.js";
+import { makeKeepsake } from "./keepsake.js";
 const sharedLink = parseShare(location.hash);
 const sharedView = location.hash.startsWith("#share=") || location.hash.startsWith("#portable=") || location.hash.startsWith("#s=");
 
@@ -1521,6 +1522,43 @@ function configurePhotoManager() {
 }
 function configureShare() {
   const dlg=$("shareDialog"), status=$("shareStatus"), code=$("shareCode");
+  $("createShare").hidden=true;
+  code.hidden=true;
+  dlg.querySelector('label[for="shareCode"]').hidden=true;
+  $("revokeAnyShare").hidden=true;
+  const fileButton=document.createElement("button");
+  fileButton.className="btn wide";fileButton.textContent="制作可发送的圣诞树文件";
+  $("createShare").before(fileButton);
+  const fileActions=document.createElement("div");
+  fileActions.hidden=true;
+  const send=document.createElement("button"), downloadKeepsake=document.createElement("button");
+  send.className=downloadKeepsake.className="btn wide";
+  send.textContent="发送文件";downloadKeepsake.textContent="下载圣诞树文件";
+  fileActions.append(send,downloadKeepsake);fileButton.after(fileActions);
+  let keepsake=null;
+  fileButton.onclick=async()=>{
+    fileButton.disabled=true;status.textContent="正在制作分享文件…";
+    try{
+      if(addingPhotos)throw Error("请等待照片保存完成。");
+      const rows=await loadPhotos(PHOTO_COLLECTION);
+      keepsake=await makeKeepsake(rows,$("title").textContent.slice(0,200),$("subtitle").textContent.slice(0,300));
+      fileActions.hidden=false;
+      send.hidden=!(navigator.canShare && navigator.canShare({files:[keepsake]}));
+      status.textContent="文件已准备好，请发送或下载。朋友下载后用浏览器打开。";
+    }catch(e){status.textContent=e.message||"制作失败，请重试。";}
+    finally{fileButton.disabled=false;}
+  };
+  send.onclick=async()=>{
+    if(!keepsake)return;
+    try{await navigator.share({files:[keepsake],title:"圣诞回忆树"});}
+    catch(e){if(e.name!=="AbortError")status.textContent="请下载文件后手动发送。";}
+  };
+  downloadKeepsake.onclick=()=>{
+    if(!keepsake)return;
+    const url=URL.createObjectURL(keepsake),a=document.createElement("a");
+    a.href=url;a.download=keepsake.name;a.click();
+    setTimeout(()=>URL.revokeObjectURL(url),30000);
+  };
   let history=[];
   try { history=JSON.parse(localStorage.getItem("sm-share-history-v1")||"[]"); } catch {}
   if(!Array.isArray(history)) history=[];

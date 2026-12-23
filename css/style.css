@@ -273,3 +273,4 @@ button,.upload-mini{touch-action:manipulation;-webkit-tap-highlight-color:transp
 .managed-row img{width:48px;height:48px;object-fit:cover;border-radius:6px}
 .managed-row span{flex:1;font-size:13px}
 .managed-row .btn{padding:6px 10px}
+[hidden]{display:none!important}

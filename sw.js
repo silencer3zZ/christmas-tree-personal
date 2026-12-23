@@ -1,4 +1,4 @@
-const CACHE_NAME = "christmas-share-shell-v8";
+const CACHE_NAME = "christmas-share-shell-v9";
 const SHELL = [
   "./",
   "./index.html",
@@ -13,6 +13,7 @@ const SHELL = [
   "./audio/video-background.mp3",
   "./js/store.js",
   "./js/share.js",
+  "./js/keepsake.js",
   "./vendor/three/three.module.js",
 ];
 
