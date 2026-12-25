@@ -11,6 +11,21 @@
 <script type="importmap">{"imports":{"three":"./vendor/three/three.module.js","three/addons/":"./vendor/three/addons/"}}</script>
 </head>
 <body>
+<style>
+#passwordGate{position:fixed;inset:0;z-index:2147483647;display:grid;place-items:center;overflow:auto;background:radial-gradient(ellipse at top,#174c42,#062422 55%,#031716);color:#f8e6be;text-align:center;font:15px system-ui;padding:20px}
+#passwordGate form{position:relative;padding:32px 22px;width:min(355px,90vw);box-sizing:border-box;background:#092823e6;border:1px solid #efd69350;border-radius:22px;box-shadow:0 20px 90px #00151488}
+#passwordGate h1{font:500 27px/1.6 "Songti SC",SimSun,serif;letter-spacing:5px;margin:15px 0 6px}
+#passwordGate p{color:#ccdbce;font-size:14px;margin:0 0 26px}
+#passwordGate input,#passwordGate button{box-sizing:border-box;width:100%;padding:14px;border:1px solid #eed8a960;border-radius:10px;background:#05221e;color:white;font-size:16px;user-select:text}
+#passwordGate button{background:#f3d89f;color:#163a30;font-weight:600;margin-top:12px;cursor:pointer}
+#passwordGate output{display:block;line-height:1.5;color:#ffd8b3;margin-top:13px}
+#passwordGate svg{width:98px;filter:drop-shadow(0 0 9px #ffd57c55)}
+</style>
+<div id="passwordGate"><form id="passwordForm">
+<svg viewBox="0 0 120 126" fill="none" stroke="#f2d39a" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m60 3 3 10 10 3-10 3-3 10-3-10-10-3 10-3z" fill="#ffe2a0"/><path d="M60 29Q46 49 31 55Q44 59 49 55Q35 72 21 77Q32 82 43 79Q28 95 10 101Q60 117 110 101Q94 94 77 79Q88 82 99 77Q85 72 71 55Q76 59 89 55Q74 49 60 29ZM60 109V122M49 122H71"/><path d="M37 68Q60 69 76 55M30 92Q62 92 85 76" opacity=".65"/></svg>
+<h1>圣诞回忆树</h1><p>输入密码，点亮属于你的圣诞树</p>
+<input id="passwordInput" type="password" inputmode="numeric" autocomplete="off" placeholder="输入密码" aria-label="输入密码" required><button type="submit">点亮圣诞树</button><output id="passwordMessage" aria-live="polite"></output>
+</form></div>
 <canvas id="scene" aria-label="圣诞树互动场景"></canvas><div class="vignette" id="vignette"></div>
 <header class="title-block" id="titleBlock"><h1 id="title" contenteditable="true" spellcheck="false">MAGIC CHRISTMAS</h1><p id="subtitle" contenteditable="true" spellcheck="false">A Little Magic, A Lot of Memories.</p></header>
 <nav class="topbar" id="topbar"><span class="brand-star">✦</span><button id="compactToggle" class="compact-toggle">◈　紧凑模式</button><span class="top-spacer"></span><button class="privacy-btn" id="btnPanel">ⓘ　控制与隐私</button><button class="icon-btn lang-btn" id="btnLang" data-i18n-title="langTip">EN</button><button class="icon-btn" id="btnHide" title="隐藏界面 (H)"><svg viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button></nav>
@@ -25,5 +40,14 @@
 <div class="upload-tools glass"><label class="upload-mini" for="inputPhotos">▧　添加照片<small>JPG、PNG 或 WebP</small></label><button id="btnReset" title="重新开始">↻</button><button id="btnPlay" title="音乐开关">♫</button><button id="btnFull" title="全屏 (F)">⛶</button></div>
 <nav class="gesture-guide glass"><strong>手势指南</strong><div><b>♧</b><span>张开手掌<small>展开星河</small></span></div><div><b>✊</b><span>握紧拳头<small>聚成圣诞树</small></span></div><div><b>↻</b><span>手背朝前<small>搅动雪花</small></span></div><div><b>✌</b><span>比出 V 字<small>切换祝福</small></span></div><div><b>🤏</b><span>捏合手指<small>提取回忆</small></span></div><div><b>⇆</b><span>挥动手掌<small>切换照片</small></span></div></nav>
 <div class="hint" id="hint" data-i18n="hint"></div><div class="hand-cursor" id="handCursor"></div><div class="toast" id="toast"></div><div class="loader" id="loader"><div class="spark"></div><p data-i18n="loading">正在点亮星光</p></div>
-<noscript>此页面需要 JavaScript 和 WebGL。</noscript><script type="module" src="js/app.js"></script>
+<noscript>此页面需要 JavaScript 和 WebGL。</noscript><script type="module">
+const form=document.getElementById("passwordForm"),input=document.getElementById("passwordInput"),message=document.getElementById("passwordMessage");
+form.onsubmit=async event=>{
+ event.preventDefault();
+ if(input.value.trim()!=="1224"){message.textContent="密码不正确，请重新输入。";input.select();return}
+ const button=form.querySelector("button");button.disabled=true;message.textContent="正在点亮圣诞树…";
+ try{await import("./js/app.js");input.value="";document.getElementById("passwordGate").remove()}
+ catch{message.textContent="圣诞树加载失败，请检查网络后重试。";button.disabled=false}
+};
+</script>
 <dialog id="shareDialog" class="share-dialog"><form method="dialog"><button class="share-close" aria-label="关闭">×</button></form><h2>分享我的圣诞树</h2><p>制作包含照片的圣诞树文件，直接发送给朋友。朋友下载后用浏览器打开即可。最多十张照片。</p><label for="shareCode">旧链接撤销授权码（仅旧版需要）</label><input id="shareCode" type="password" autocomplete="off" spellcheck="false" placeholder="新链接自动管理授权码"><button id="createShare" class="btn wide">生成分享链接</button><p id="shareStatus" role="status" aria-live="polite"></p><div id="shareResults" hidden><label for="shareSelect">已生成的链接</label><select id="shareSelect"></select><input id="shareUrl" type="url" readonly aria-label="分享链接"><div class="row two"><button id="copyShare" class="btn">复制链接</button><button id="revokeShare" class="btn">撤销链接</button></div></div><button id="revokeAnyShare" class="btn wide">通过旧链接撤销分享</button></dialog></body></html>
